@@ -77,6 +77,19 @@ header select{background:#22333F;border:1px solid #3A4E5C;color:#fff;border-radi
 #printArea{display:none}.pblock{margin-bottom:26px;break-inside:avoid}.pt th,.pt td{border:1px solid #333!important;height:34px;color:#000}.pt{min-width:0}
 @media print{body.pr>*:not(#printArea){display:none!important}body.pr #printArea{display:block}body.pr{background:#fff}}
 .bubs{display:flex;flex-wrap:wrap;gap:5px}.bub{min-width:34px;height:34px;padding:0 6px;border-radius:999px;border:2px solid var(--line);background:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.bub.big{min-width:52px;height:44px;font-size:18px}.bub:disabled{opacity:.55;cursor:not-allowed}
+.sheetwrap{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sheet{border-collapse:separate;border-spacing:0;font-size:13px}
+.sheet th,.sheet td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;text-align:center;background:#fff}
+.sheet thead th{position:sticky;background:#F4F7F8;z-index:3}
+.sheet th.h1{top:0;height:30px;box-sizing:border-box;font-size:12px;white-space:nowrap;cursor:pointer;padding:0 6px}
+.sheet th.h2{top:30px;height:112px;min-width:48px;vertical-align:bottom}
+.sheet th.corner{top:0;left:0;z-index:6;min-width:156px;text-align:left;padding:0 8px;cursor:default}
+.sheet td.nm{position:sticky;left:0;z-index:2;text-align:left;white-space:nowrap;padding:0 8px;min-width:156px}
+.sheet td.sc{min-width:48px;height:34px;cursor:pointer}.sheet td.sv{background:#F3F6F8}
+.sheet th.act,.sheet td.act{background:#FFF7C2!important}.sheet td.sc.sel{outline:3px solid var(--acc);outline-offset:-3px}
+.vt{writing-mode:vertical-rl;transform:rotate(180deg);max-height:104px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:4px auto;font-weight:600;font-size:12px}
+.idn{color:var(--mute);font-size:11px;margin-right:4px}.bub.sm{min-width:30px;height:24px;font-size:12px;padding:0 4px}
+#obsPop{position:fixed;display:none;z-index:20;background:#fff;border:1px solid var(--ink);border-radius:12px;padding:10px;max-width:300px;box-shadow:0 8px 24px rgba(20,33,43,.25)}
 </style></head><body>
 <header><div class="brand">Anecdotal assistant</div>
 <div id="ctx" style="display:flex;gap:8px;flex-wrap:wrap"></div>
@@ -85,6 +98,7 @@ header select{background:#22333F;border:1px solid #3A4E5C;color:#fff;border-radi
 <div id="tag"></div>
 <div id="toast"></div>
 <div id="printArea"></div>
+<div id="obsPop" role="dialog" aria-label="Choose a mark"></div>
 <script>
 const KEY='anecdotal-v1',$=s=>document.querySelector(s);
 const fresh=()=>({roster:[],lines:[],marks:{},items:{},ai:{},tomb:{},trackers:[],tracks:{},rubrics:[],units:[],obsm:{},joinSec:8,tidy:true,spokenPunct:false,lang:'en-CA',fixes:'',grade:'',lmode:'dots',lessons:[],idYear:null,idLast:0,codes:{},n:0,sync:{url:'',key:''},aiOn:true,subject:'Language',strand:'',term:'',mode:'dots',hide:false});
@@ -179,7 +193,7 @@ $('#cap').onclick=toggleCap;
 buildCtx();
 const NAV=[['live','Live'],['students','Students'],['trackers','Trackers'],['obs','Observations'],['parent','Parent call'],['lesson','Lesson Feedback'],['map','Map'],['settings','Settings']];
 NAV.forEach(([v,l])=>$('#nav').append(h('button',{dataset:{v},onclick:()=>{view=v;render()}},l)));
-function render(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+function render(){closePop();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
  const m=$('#main');m.replaceChildren();if(newYearDue())m.append(yearBanner());({live:vLive,students:vStudents,trackers:vTrackers,obs:vObs,parent:vParent,lesson:vLesson,map:vMap,settings:vSettings})[view](m);syncBar()}
 
 /* ---------- live ---------- */
@@ -354,7 +368,7 @@ function mergeState(L,R){const a=flat(L),b=flat(R),tomb={},o={roster:[],lines:[]
  o.idLast=Math.max(L.idLast||0,R.idLast||0);if((R.idLast||0)<o.idLast)need=true;o.idYear=L.idYear||R.idYear||null;if(!R.idYear&&o.idYear)need=true;
  o.tomb=tomb;o.needPush=need;o.remoteNew=remote;return o}
 function applyMerged(m){S.roster=m.roster;S.lines=m.lines;S.lessons=m.lessons;S.items=m.items;S.marks=m.marks;S.ai=m.ai;S.trackers=m.trackers||[];S.tracks=m.tracks||{};S.rubrics=m.rubrics||[];S.units=m.units||[];S.obsm=m.obsm||{};S.tomb=m.tomb;S.idLast=m.idLast;S.idYear=m.idYear;
- normSubjects();migrateTrackers();S.h={};eachRec((t,r)=>{S.h[t]=recHash(r)});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ normSubjects();migrateTrackers();migrateObs();S.h={};eachRec((t,r)=>{S.h[t]=recHash(r)});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
  if(m.remoteNew&&!lessonOn&&!lEdit){if(view==='live')renderLive();else if(view!=='settings')render()}}
 async function syncNow(){
  if(!S.sync||!S.sync.url)return;if(syncBusy){syncAgain=true;return}
@@ -362,7 +376,7 @@ async function syncNow(){
  try{for(let i=0;i<3;i++){
    const r=await api('pull');
    if(r.error){setSync(r.error==='Wrong passcode'?'Wrong passcode. Check it in Settings.':'Sheet error: '+r.error);return}
-   if(r.rev===undefined||!r.version||r.version<5){setSync('Syncing is paused to protect your notes: the Google Sheet script is out of date. Paste the newest Code.gs into Apps Script, then Deploy → Manage deployments → pencil → New version → Deploy.');return}
+   if(r.rev===undefined||!r.version||r.version<6){setSync('Syncing is paused to protect your notes: the Google Sheet script is out of date. Paste the newest Code.gs into Apps Script, then Deploy → Manage deployments → pencil → New version → Deploy.');return}
    S.scriptVer=r.version;S.sheetInfo=r.sheet?r.sheet+' (…'+r.tail+')':'';
    const m=mergeState(wire(),r.state||{});applyMerged(m);lastRev=r.rev;
    const sum=()=>' · '+S.roster.length+' students, '+S.lines.length+' comments, '+S.lessons.length+' lessons · sheet “'+(r.sheet||'?')+'” (…'+(r.tail||'?')+')';
@@ -407,7 +421,7 @@ async function connect(url,key){S.sync={url:url.trim(),key:key.trim()};syncing=t
  setSync('Connecting… the first try can take 10 to 20 seconds.');
  try{const r=await api('ping');
   if(r.error&&r.error!=='Unknown action')return setSync(r.error==='Wrong passcode'?'Wrong passcode. Tick Show passcode and check it matches the PASSCODE property exactly.':'Sheet error: '+r.error);
-  if(r.version!==undefined&&r.version<5)return setSync('Connected, but the Google Sheet script is out of date. Paste the newest Code.gs and make a new deployment version.');
+  if(r.version!==undefined&&r.version<6)return setSync('Connected, but the Google Sheet script is out of date. Paste the newest Code.gs and make a new deployment version.');
   if(r.sheet)setSync('Connected to sheet “'+r.sheet+'” (…'+r.tail+'). Syncing…');else setSync('Connected. Syncing…');await syncNow()}catch(e){setSync(netMsg(e))}}
 async function copySetupLink(){if(!S.sync.url||!S.sync.key)return toast('Save and connect first.');
  const link=location.origin+location.pathname+'#connect='+btoa(encodeURIComponent(JSON.stringify({u:S.sync.url,k:S.sync.key})));
@@ -425,27 +439,49 @@ function syncCard(){const u=h('input',{placeholder:'Web app URL (ends in /exec)'
 const SYM=[['c','✓','Good'],['o','○','Not quite there'],['a','ABS','Absent'],['x','✗','Refused or not participating']],SYMC=['#DDF3E6','#F8EBB9','#E6ECEF','#FBE3E3'];
 const LVL=['R','1-','1','1+','2-','2','2+','3-','3','3+','4-','4','4+'];
 const SUG={'Phys-Ed':['Participation','Cooperation','Skill development','Effort','Safety'],Music:['Participation','Rhythm and beat','Pitch','Listening','Cooperation'],'Visual Arts':['Creativity','Use of materials','Effort','Reflection'],Drama:['Participation','Role commitment','Cooperation','Voice and movement'],Dance:['Participation','Movement skills','Cooperation','Creativity'],French:['Listening','Speaking','Participation','Effort'],Math:['Problem solving','Communication','Reasoning'],Language:['Oral communication','Reading','Writing'],'Science and Technology':['Investigating','Teamwork','Communication'],Health:['Participation','Healthy choices','Social skills'],'Social Studies':['Inquiry','Collaboration','Communication']};
-let obsUnit=null,obsDate='',obsMode='mark',obsForm=null,obsOpen=new Set(),obsPaints=[];
+let obsUnit=null,obsDate='',obsMode='mark',obsForm=null,obsOpen=new Set(),obsMonth='',obsAll=false,obsScroll={l:0,t:0},obsCenter=true,cellMap={};
 function obsOpts(U){return U.scale==='levels'?LVL.map((l,i)=>({v:l,t:l,col:LVC[Math.round(i*5/12)],tip:l==='R'?'R: below 50%':'Level '+l})).concat([{v:'a',t:'ABS',col:'#E6ECEF',tip:'Absent'}]):SYM.map((x,i)=>({v:x[0],t:x[1],col:SYMC[i],tip:x[2]}))}
 const obsLabel=(U,v)=>v==='a'?'ABS':(U.scale==='levels'?v:((SYM.find(x=>x[0]===v)||[])[1]||''));
-function obsChip(U,v){if(!v)return '';const o=obsOpts(U).find(x=>x.v===v)||{col:'#EEE',tip:''};return h('span',{class:'bub on',title:o.tip,style:'background:'+o.col+';border-color:#14212B;cursor:default'+(o.col==='#0E7C86'?';color:#fff':'')},obsLabel(U,v))}
+function obsChip(U,v,small){if(!v)return '';const o=obsOpts(U).find(x=>x.v===v)||{col:'#EEE',tip:''};return h('span',{class:'bub on'+(small?' sm':''),title:o.tip,style:'background:'+o.col+';border-color:#14212B;cursor:default'+(o.col==='#0E7C86'?';color:#fff':'')},obsLabel(U,v))}
 const obsKeyEl=U=>h('div',{class:'tkey'},U.scale==='levels'?[h('span',{},'Levels run left to right, lowest to highest: R (below 50%), 1- up to 4+'),h('span',{},'ABS = absent')]:SYM.map((x,i)=>h('span',{style:'background:'+SYMC[i]},x[1]+' = '+x[2])));
 function putObs(U,sid,cid,date,v,note){const k=U.id+'|'+sid+'|'+cid+'|'+date,cur=S.obsm[k]||{},nv=v===undefined?(cur.v||''):v,nn=note===undefined?(cur.note||''):note;
  if(!nv&&!nn)delete S.obsm[k];else S.obsm[k]={unit:U.id,sid,cid,date,v:nv,note:nn||undefined,term:U.term}}
 const obsDatesOf=U=>{const m={};Object.values(S.obsm).forEach(e=>{if(e.unit===U.id&&(e.v!==''||e.note))m[e.date]=(m[e.date]||0)+1});return m};
-function obsRow(U,sid,cid,date,locked,paints){const opts=obsOpts(U),btns=[],cur=()=>(S.obsm[U.id+'|'+sid+'|'+cid+'|'+date]||{}).v||'';
- const paint=()=>{const v=cur();btns.forEach(([b,o])=>{const on=v===o.v;b.className='bub'+(U.scale==='levels'?'':' big')+(on?' on':'');b.style.cssText=on?'background:'+o.col+';border-color:#14212B'+(o.col==='#0E7C86'?';color:#fff':''):'border-color:'+o.col;b.setAttribute('aria-pressed',on)})};
- const row=h('div',{class:'bubs'},opts.map(o=>{const b=h('button',{title:o.tip,'aria-label':o.tip,disabled:locked?'':null,onclick:()=>{putObs(U,sid,cid,date,cur()===o.v?'':o.v);save();paint()}},o.t);btns.push([b,o]);return b}));
- paint();paints.push(paint);return row}
-function obsGrid(U,date,locked){obsPaints=[];const frag=h('div',{});
- if(U.scale!=='levels'&&!locked)frag.append(h('div',{class:'row noprint',style:'flex-wrap:wrap;margin-bottom:10px'},U.criteria.map(c=>h('button',{class:'btn sm',onclick:()=>{S.roster.forEach(s=>{if(!(S.obsm[U.id+'|'+s.id+'|'+c.id+'|'+date]||{}).v)putObs(U,s.id,c.id,date,'c')});save();obsPaints.forEach(p=>p())}},'Blank → ✓ for '+c.label))));
- S.roster.forEach(s=>{const paints=[],got=k=>(S.obsm[U.id+'|'+s.id+'|'+k+'|'+date]||{});
-  frag.append(h('div',{class:'card',id:'ob-'+s.id,style:'padding:10px 14px;margin-bottom:10px'},
-   h('div',{class:'row',style:'justify-content:space-between;align-items:center;flex-wrap:wrap'},h('strong',{},nm(s)),
-    h('button',{class:'btn sm',disabled:locked?'':null,onclick:()=>{const all=U.criteria.every(c=>got(c.id).v==='a');U.criteria.forEach(c=>putObs(U,s.id,c.id,date,all?'':'a'));save();paints.forEach(p=>p())}},'ABS (all)')),
-   U.criteria.map(c=>h('div',{style:'margin-top:6px'},h('div',{class:'note',style:'margin:0 0 2px'},c.label),obsRow(U,s.id,c.id,date,locked,paints))),
-   h('input',{class:'cellnote',style:'margin-top:8px','aria-label':'Note for '+nm(s),placeholder:'Note (optional)',value:got('note').note||'',disabled:locked?'':null,onchange:e=>{putObs(U,s.id,'note',date,'',e.target.value.trim());save()}})));
-  obsPaints.push(...paints)});return frag}
+const idSort=(x,y)=>String(x.id).localeCompare(String(y.id));
+const isLocked=(U,d)=>!!(U.saved&&U.saved[d])&&!obsOpen.has(U.id+'|'+d);
+const monthName=m=>{const p=m.split('-').map(Number);return new Date(p[0],p[1]-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})};
+const fdw=d=>dt(d).toLocaleDateString(undefined,{weekday:'short',day:'numeric'});
+function obsCols(U,month){const set=new Set(Object.keys(obsDatesOf(U)).filter(d=>d.slice(0,7)===month));if(obsDate&&obsDate.slice(0,7)===month)set.add(obsDate);
+ if(obsAll){const p=month.split('-').map(Number),n=new Date(p[0],p[1],0).getDate();for(let i=1;i<=n;i++){const d=month+'-'+String(i).padStart(2,'0'),w=dt(d).getDay();if(w>0&&w<6)set.add(d)}}
+ return[...set].sort()}
+function migrateObs(){let ch=false;S.units.forEach(U=>{if(!U.saved){U.saved={};Object.keys(obsDatesOf(U)).forEach(d=>{U.saved[d]=Date.now()});ch=true}});return ch}
+function closePop(){const p=$('#obsPop');if(p)p.style.display='none';document.querySelectorAll('.sc.sel').forEach(e=>e.classList.remove('sel'))}
+function openPop(U,sid,cid,date){const td=cellMap[sid+'|'+cid+'|'+date],p=$('#obsPop');if(!td||!p)return;closePop();td.classList.add('sel');
+ const cur=()=>(S.obsm[U.id+'|'+sid+'|'+cid+'|'+date]||{}).v||'',c=U.criteria.find(x=>x.id===cid)||{label:''};
+ const pick=v=>{putObs(U,sid,cid,date,v);save();td.replaceChildren(...(v?[obsChip(U,v,true)]:[]));closePop();if(S.obsAdv)advance(U,sid,cid,date)};
+ const stop=f=>ev=>{if(ev&&ev.stopPropagation)ev.stopPropagation();f()};
+ p.replaceChildren(h('div',{class:'note',style:'margin:0 0 6px'},nm(stu(sid))+' · '+c.label+' · '+fd(date)),
+  h('div',{class:'bubs'},obsOpts(U).map(o=>{const on=cur()===o.v;return h('button',{class:'bub'+(U.scale==='levels'?'':' big')+(on?' on':''),title:o.tip,'aria-label':o.tip,style:on?'background:'+o.col+';border-color:#14212B'+(o.col==='#0E7C86'?';color:#fff':''):'border-color:'+o.col,onclick:stop(()=>pick(on?'':o.v))},o.t)})),
+  h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('button',{class:'btn sm',onclick:stop(()=>pick(''))},'Clear'),
+   h('button',{class:'btn sm',onclick:stop(()=>{U.criteria.forEach(x=>putObs(U,sid,x.id,date,'a'));save();closePop();render()})},'ABS all day'),h('button',{class:'btn sm',onclick:stop(closePop)},'Close')));
+ p.style.display='block';obsSelCell=td;const r=td.getBoundingClientRect?td.getBoundingClientRect():{left:0,top:0,bottom:0},w=p.offsetWidth||300,hh=p.offsetHeight||120;
+ p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';p.style.top=(r.bottom+hh+12>innerHeight?Math.max(8,r.top-hh-8):r.bottom+6)+'px'}
+let obsSelCell=null;
+function advance(U,sid,cid,date){const list=S.roster.slice().sort(idSort),i=list.findIndex(x=>x.id===sid),n=list[i+1];if(!n)return;const td=cellMap[n.id+'|'+cid+'|'+date];if(td&&td.scrollIntoView)td.scrollIntoView({block:'nearest',inline:'nearest'});openPop(U,n.id,cid,date)}
+function cellClick(U,sid,cid,date){const key=U.id+'|'+date,was=isLocked(U,date);
+ if(was){if(!confirm('The marks for '+fd(date)+' were already saved. You are about to edit saved marks. Continue?'))return;obsOpen.add(key)}
+ if(date!==obsDate||was){obsDate=date;obsMonth=date.slice(0,7);obsCenter=false;render()}
+ openPop(U,sid,cid,date)}
+function saveDay(U,date){if(!obsDatesOf(U)[date])return toast('Nothing to save yet for '+fd(date)+'.');U.saved=U.saved||{};U.saved[date]=Date.now();obsOpen.delete(U.id+'|'+date);save();toast('Saved '+fd(date)+'. You can now switch to another day.');render()}
+function obsSheet(U,cols){cellMap={};const stus=S.roster.slice().sort(idSort),nc=U.criteria.length,dm=obsDatesOf(U);
+ const head1=h('tr',{},h('th',{class:'nm corner',rowspan:2},'Student'),cols.map(d=>h('th',{class:'h1'+(d===obsDate?' act':''),colspan:nc,title:'Make '+fd(d)+' the active day',onclick:()=>{obsDate=d;obsMonth=d.slice(0,7);obsCenter=false;render()}},fdw(d)+(U.saved&&U.saved[d]?' 🔒':(dm[d]?' •':''))))),
+ head2=h('tr',{},cols.flatMap(d=>U.criteria.map(c=>h('th',{class:'h2'+(d===obsDate?' act':'')},h('div',{class:'vt',title:c.label},c.label)))));
+ const rows=stus.map(s=>h('tr',{},h('td',{class:'nm'},h('span',{class:'idn'},String(s.id).slice(-3)),nm(s)),cols.flatMap(d=>U.criteria.map(c=>{
+  const v=(S.obsm[U.id+'|'+s.id+'|'+c.id+'|'+d]||{}).v||'';
+  const td=h('td',{class:'sc'+(d===obsDate?' act':'')+(U.saved&&U.saved[d]?' sv':''),role:'button',tabindex:0,'aria-label':nm(s)+', '+c.label+', '+fd(d)+(v?', '+obsLabel(U,v):', blank'),onclick:()=>cellClick(U,s.id,c.id,d),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cellClick(U,s.id,c.id,d)}}},v?obsChip(U,v,true):'');
+  cellMap[s.id+'|'+c.id+'|'+d]=td;return td}))));
+ const wrap=h('div',{class:'sheetwrap',id:'sheetwrap'},h('table',{class:'sheet'},h('thead',{},head1,head2),h('tbody',{},rows)));
+ if(wrap.addEventListener)wrap.addEventListener('scroll',()=>{obsScroll={l:wrap.scrollLeft,t:wrap.scrollTop}});return wrap}
 function critEditor(init,max){const rows=[],box=h('div',{});
  const add=(label,id)=>{const r={id:id||uid()};r.input=h('input',{placeholder:'Criterion, for example “Participation”','aria-label':'Criterion',value:label||'',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();more()}}});
   r.el=h('div',{class:'row',style:'margin-bottom:6px;align-items:center'},r.input,h('button',{class:'btn sm','aria-label':'Remove this criterion',onclick:()=>{rows.splice(rows.indexOf(r),1);r.el.remove()}},'×'));rows.push(r);box.append(r.el);return r};
@@ -472,7 +508,7 @@ function rubricForm(f){const isU=f.mode==='unit',rec=f.id?(isU?S.units:S.rubrics
    if(gone&&!confirm('Removing a criterion also deletes the marks recorded for it. Continue?'))return;
    for(const k in S.obsm){const e=S.obsm[k];if(e.unit===rec.id&&e.cid!=='note'&&!ids.has(e.cid))delete S.obsm[k]}
    Object.assign(rec,base,{term});for(const k in S.obsm)if(S.obsm[k].unit===rec.id)S.obsm[k].term=term}
-  else{const U=Object.assign({id:uid(),created:day(),status:'active',term,tplId:tplSel&&tplSel.value||undefined},base);S.units.push(U);obsUnit=U.id;obsDate=day();
+  else{const U=Object.assign({id:uid(),created:day(),status:'active',saved:{},term,tplId:tplSel&&tplSel.value||undefined},base);S.units.push(U);obsUnit=U.id;obsDate=day();obsMonth=obsDate.slice(0,7);obsCenter=true;
    if(bankChk.checked&&!U.tplId)S.rubrics.push(Object.assign({id:uid(),created:day()},base,{criteria:crit.map(c=>({id:uid(),label:c.label}))}))}
   obsForm=null;obsMode='mark';save();render()};
  return h('div',{class:'card'},h('h2',{},rec?(isU?'Edit unit':'Edit rubric'):(isU?'New unit':'New rubric')),
@@ -500,9 +536,9 @@ function bankView(){return h('div',{class:'card'},h('h2',{},'Rubric bank'),h('p'
    h('button',{class:'btn sm',style:'color:var(--rec)',onclick:()=>{if(confirm('Delete the rubric “'+r.name+'” from your bank? Units already started from it keep their marks.')){S.rubrics=S.rubrics.filter(x=>x.id!==r.id);save();render()}}},'Delete')))):h('p',{class:'note'},'No saved rubrics yet. Press New rubric.'))}
 function vObs(m){
  if(!S.roster.length)return m.append(empty('Add your class list in Settings first.'));
- if(!obsDate)obsDate=day();
+ if(!obsDate)obsDate=day();if(!obsMonth)obsMonth=obsDate.slice(0,7);
  let U=S.units.find(x=>x.id===obsUnit);if(!U&&obsMode==='mark'&&!obsForm){U=S.units.find(x=>x.status!=='done')||S.units[0];if(U)obsUnit=U.id}
- const unitSel=osel('Unit',[['','Choose a unit…']].concat(S.units.slice().sort((a,b)=>(b.created||'').localeCompare(a.created||'')).map(u=>[u.id,u.name+' · '+u.subject+(u.term?' · '+u.term:'')+(u.status==='done'?' (finished)':'')])),U?U.id:'',v=>{obsUnit=v;obsMode='mark';obsForm=null;render()});
+ const unitSel=osel('Unit',[['','Choose a unit…']].concat(S.units.slice().sort((a,b)=>(b.created||'').localeCompare(a.created||'')).map(u=>[u.id,u.name+' · '+u.subject+(u.term?' · '+u.term:'')+(u.status==='done'?' (finished)':'')])),U?U.id:'',v=>{obsUnit=v;obsMode='mark';obsForm=null;obsScroll={l:0,t:0};obsCenter=true;render()});
  m.append(h('div',{class:'card'},h('h2',{},'Observations'),
   h('div',{class:'row',style:'flex-wrap:wrap;align-items:center'},unitSel,h('button',{class:'btn pri',onclick:()=>{obsForm={mode:'unit'};render()}},'New unit'),
    h('button',{class:'btn',onclick:()=>{obsMode=obsMode==='bank'?'mark':'bank';obsForm=null;render()}},obsMode==='bank'?'Back to marking':'Rubric bank'),
@@ -510,15 +546,27 @@ function vObs(m){
  if(obsForm)return m.append(rubricForm(obsForm));
  if(obsMode==='bank')return m.append(bankView());
  if(!U)return m.append(empty(S.rubrics.length?'Press New unit to start observing with one of your saved rubrics.':'Press New unit to make your first observation rubric, or open the Rubric bank.'));
- const dm=obsDatesOf(U),dl=Object.keys(dm).sort(),key=U.id+'|'+obsDate,has=!!dm[obsDate],locked=has&&!obsOpen.has(key);
- const hop=dir=>{const c=dir<0?dl.filter(d=>d<obsDate).pop():dl.find(d=>d>obsDate);if(c){obsDate=c;render()}else toast(dir<0?'No earlier saved dates.':'No later saved dates.')};
+ const dm=obsDatesOf(U),cols=obsCols(U,obsMonth),key=U.id+'|'+obsDate,has=!!dm[obsDate],saved=!!(U.saved&&U.saved[obsDate]),locked=isLocked(U,obsDate);
+ const go=(d)=>{obsDate=d;obsMonth=d.slice(0,7);obsCenter=true;render()};
  m.append(h('div',{class:'card'},h('h3',{style:'margin:0 0 6px'},U.name,h('span',{class:'tag'},' · '+[U.subject,U.strand,U.term].filter(Boolean).join(' · '))),
-  h('div',{class:'row',style:'flex-wrap:wrap;align-items:center'},h('button',{class:'btn sm',onclick:()=>hop(-1)},'‹ Earlier date'),h('input',{type:'date',value:obsDate,'aria-label':'Date',onchange:e=>{obsDate=e.target.value||day();render()}}),h('button',{class:'btn sm',onclick:()=>hop(1)},'Later date ›'),h('button',{class:'btn sm',onclick:()=>{obsDate=day();render()}},'Today')),
-  dl.length?h('div',{class:'chips',style:'margin-top:8px'},dl.slice().reverse().slice(0,14).map(d=>h('button',{class:'chipx'+(d===obsDate?' on':''),onclick:()=>{obsDate=d;render()}},fd(d)+' · '+dm[d]))):h('p',{class:'note'},'No marks saved for this unit yet.')));
- if(has)m.append(locked?h('div',{class:'ai',style:'background:#FBEBCF;margin:0 0 12px'},h('p',{style:'margin:8px 0'},'⚠ Marks are already saved for '+fd(obsDate)+' ('+dm[obsDate]+' marks). Editing them will change the saved results.'),
+  h('div',{class:'row',style:'flex-wrap:wrap;align-items:center'},
+   h('button',{class:'btn sm','aria-label':'Previous month',onclick:()=>{obsMonth=addM(obsMonth+'-01',-1).slice(0,7);obsScroll={l:0,t:0};obsCenter=false;render()}},'‹'),h('strong',{},monthName(obsMonth)),
+   h('button',{class:'btn sm','aria-label':'Next month',onclick:()=>{obsMonth=addM(obsMonth+'-01',1).slice(0,7);obsScroll={l:0,t:0};obsCenter=false;render()}},'›'),
+   h('input',{type:'date',value:obsDate,'aria-label':'Active day',onchange:e=>go(e.target.value||day())}),h('button',{class:'btn sm',onclick:()=>go(day())},'Today'),
+   h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{obsAll=e.target.checked;render()}}),{checked:obsAll}),' Show every weekday'),
+   h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{S.obsAdv=e.target.checked;save()}}),{checked:!!S.obsAdv}),' Move down after marking'),
+   !locked&&U.scale!=='levels'?h('button',{class:'btn sm',onclick:()=>{U.criteria.forEach(c=>S.roster.forEach(s=>{if(!(S.obsm[U.id+'|'+s.id+'|'+c.id+'|'+obsDate]||{}).v)putObs(U,s.id,c.id,obsDate,'c')}));save();render()}},'Blank → ✓ for '+fd(obsDate)):null,
+   !locked?h('button',{class:'btn pri',onclick:()=>saveDay(U,obsDate)},'Save day'):null),
+  h('p',{class:'note',style:'margin:8px 0 0'},'The yellow columns are the active day. Tap a cell to choose a mark. Tap a date heading to make that day active.')));
+ if(saved)m.append(locked?h('div',{class:'ai',style:'background:#FBEBCF;margin:0 0 12px'},h('p',{style:'margin:8px 0'},'⚠ The marks for '+fd(obsDate)+' are saved. Changing them will change the saved results.'),
    h('button',{class:'btn pri',onclick:()=>{if(confirm('You are about to edit marks that were already saved for '+fd(obsDate)+'. Continue?')){obsOpen.add(key);render()}}},'Edit saved marks'))
-  :h('div',{class:'ai',style:'background:#FBEBCF;margin:0 0 12px'},h('p',{style:'margin:8px 0'},'You are editing saved marks for '+fd(obsDate)+'.'),h('button',{class:'btn',onclick:()=>{obsOpen.delete(key);render()}},'Lock these marks again')));
- m.append(obsKeyEl(U));m.append(obsGrid(U,obsDate,locked))}
+  :h('div',{class:'ai',style:'background:#FBEBCF;margin:0 0 12px'},h('p',{style:'margin:8px 0'},'You are editing saved marks for '+fd(obsDate)+'. Press Save day when you are finished.')));
+ else if(has)m.append(h('p',{class:'note',style:'margin:0 0 8px'},'The marks for '+fd(obsDate)+' are not saved yet. You can keep editing until you press Save day.'));
+ m.append(obsKeyEl(U));
+ if(!cols.length)return m.append(empty('No marks in '+monthName(obsMonth)+' yet. Pick a day above, or tick Show every weekday.'));
+ const sheet=obsSheet(U,cols);m.append(sheet);
+ if(obsCenter){const a=sheet.querySelector&&sheet.querySelector('th.h1.act');if(a&&a.offsetLeft!=null)obsScroll={l:Math.max(0,a.offsetLeft-170),t:0};obsCenter=false}
+ sheet.scrollLeft=obsScroll.l;sheet.scrollTop=obsScroll.t}
 /* what a student's observation marks look like in Students and Parent call */
 function obsSummary(U,sid,cid){const es=Object.values(S.obsm).filter(e=>e.unit===U.id&&e.sid===sid&&e.cid===cid&&e.v!=='').sort((a,b)=>a.date.localeCompare(b.date));if(!es.length)return 'No marks yet.';
  if(U.scale!=='levels'){const c={};es.forEach(e=>{c[e.v]=(c[e.v]||0)+1});return SYM.map(x=>c[x[0]]?x[1]+' '+c[x[0]]:null).filter(Boolean).join(' · ')+' ('+es.length+' observed)'}
@@ -529,7 +577,7 @@ function obsPanel(sid,term){const list=S.units.filter(U=>(!term||U.term===term)&
  return h('div',{},h('h2',{},'Observation rubrics'),list.map(U=>{const dates=[...new Set(Object.values(S.obsm).filter(e=>e.unit===U.id&&e.sid===sid&&e.cid!=='note'&&e.v!=='').map(e=>e.date))].sort().reverse(),
   cell=(c,d)=>h('td',{class:'tc'},obsChip(U,(S.obsm[U.id+'|'+sid+'|'+c.id+'|'+d]||{}).v));
   return h('div',{class:'card'},h('div',{class:'row',style:'justify-content:space-between;align-items:center;flex-wrap:wrap'},h('h3',{style:'margin:0'},U.name,h('span',{class:'tag'},' · '+[U.subject,U.strand,U.term].filter(Boolean).join(' · '))),
-   h('button',{class:'btn sm noprint',onclick:()=>{obsUnit=U.id;obsDate=dates[0];obsMode='mark';obsForm=null;view='obs';render()}},'Open to edit')),
+   h('button',{class:'btn sm noprint',onclick:()=>{obsUnit=U.id;obsDate=dates[0];obsMonth=obsDate.slice(0,7);obsCenter=true;obsMode='mark';obsForm=null;view='obs';render()}},'Open to edit')),
    obsKeyEl(U),h('div',{class:'gridwrap'},h('table',{class:'tg'},h('tr',{},h('th',{},'Date'),U.criteria.map(c=>h('th',{},c.label))),dates.map(d=>h('tr',{},h('td',{class:'cr'},fd(d)),U.criteria.map(c=>cell(c,d)))))),
    h('details',{style:'margin-top:6px',open:''},h('summary',{},'Summary'),U.criteria.map(c=>h('p',{style:'margin:4px 0'},h('strong',{},c.label+': '),obsSummary(U,sid,c.id)))))}))}
 /* ---------- trackers ---------- */
@@ -948,9 +996,10 @@ function yearCard(){const yy=S.idYear||String(schoolYear()).slice(2),next='STU-'
   h('button',{class:'btn',onclick:startNewYear},'Start new school year'),
   h('p',{class:'note'},'Downloads a copy of this year\'s notes, clears the app, and restarts numbering at 001. It does not touch your Google Sheet.'))}
 if(typeof location!=='undefined'&&location.hash&&location.hash.indexOf('#connect=')===0){try{const o=JSON.parse(decodeURIComponent(atob(location.hash.slice(9))));if(o.u&&o.k)S.sync={url:o.u,key:o.k}}catch(e){}try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
-{const a=migrateIds(),b=normSubjects(),c=migrateCodes(),d=migrateTrackers();delete S.ai.__codes;persist();if(a||b||c||d)queueSync()}
+{const a=migrateIds(),b=normSubjects(),c=migrateCodes(),d=migrateTrackers()|migrateObs();delete S.ai.__codes;persist();if(a||b||c||d)queueSync()}
 render();
 if(S.sync&&S.sync.url)syncNow();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.sync&&S.sync.url)syncNow()});
+if(document.addEventListener){document.addEventListener('click',e=>{const p=$('#obsPop');if(!p||p.style.display!=='block')return;if(p.contains&&p.contains(e.target))return;if(e.target.closest&&e.target.closest('.sc'))return;closePop()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop()})}
 setInterval(async()=>{if(document.hidden||syncBusy||!S.sync||!S.sync.url)return;try{const r=await api('rev');if(r&&r.rev!==undefined&&r.rev!==lastRev)syncNow()}catch(e){}},30000);
 </script></body></html>
