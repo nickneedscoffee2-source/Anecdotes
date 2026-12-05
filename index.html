@@ -439,14 +439,26 @@ function syncCard(){const u=h('input',{placeholder:'Web app URL (ends in /exec)'
 /* ---------- observation rubrics ---------- */
 /* A rubric (saved in your bank) is used to start a unit; each unit has marks per student, per criterion, per date. */
 const SYM=[['c','✓','Good'],['o','○','Not quite there'],['a','ABS','Absent'],['x','✗','Refused or not participating']],SYMC=['#DDF3E6','#F8EBB9','#E6ECEF','#FBE3E3'];
-const TAGS=[['SEL','Social-Emotional Learning Skills','#E4DDF6'],['AL','Active Living','#CDEED8'],['MC','Movement Competence','#CFE0FA']],tagOf=c=>TAGS.find(t=>t[0]===c.tag),SUGTAG={'Participation':'AL','Cooperation':'SEL','Skill development':'MC','Effort':'SEL'};
+/* Categories you can attach to a criterion come from the strands of that unit's own subject. */
+const ABBR={'Social-Emotional Learning Skills':'SEL','SEL Skills and the Mathematical Processes':'SEL','Number':'NUM','Algebra':'ALG','Patterning':'PAT','Coding':'COD','Data':'DAT','Probability':'PRB','Spatial Sense':'SPA','Measurement':'MEA','Financial Literacy':'FIN',
+ 'Literacy Connections and Applications':'LIT','Foundations of Language':'FND','Comprehension':'CMP','Composition':'CMS','STEM Skills and Connections':'STEM','Life Systems':'LIFE','Matter and Energy':'MAT','Structures and Mechanisms':'STR','Earth and Space Systems':'EAR',
+ 'Heritage and Identity':'H&I','People and Environments':'P&E','History (Grades 7–8)':'HIS','Geography (Grades 7–8)':'GEO','Healthy Living':'HL','Active Living':'AL','Movement Competence':'MC',
+ 'Creating and Presenting':'CRE','Creating and Performing':'CRE','Reflecting, Responding, and Analysing':'REF','Exploring Forms and Cultural Contexts':'EXP','Listening':'LIS','Speaking':'SPK','Reading':'RDG','Writing':'WRT'};
+const CATC=['#E4DDF6','#CDEED8','#CFE0FA','#FBE6C8','#F9D5DC','#D8EEF0','#EEE6B8','#E0E6EA','#E9D8F2','#D5EBCB'];
+const CATLIST={Math:['SEL Skills and the Mathematical Processes','Number','Algebra','Patterning','Coding','Data','Probability','Spatial Sense','Measurement','Financial Literacy']};
+function catList(sub){const base=CATLIST[sub]||(CURR[sub]||[]).map(x=>x.replace(/^[A-F]\.\s*/,''));return base.map((label,i)=>({label,abbr:ABBR[label]||label.replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase(),col:CATC[i%CATC.length]}))}
+const tagOf=(c,sub)=>c&&c.tag?(catList(sub).find(k=>k.label===c.tag)||{label:c.tag,abbr:c.tag.slice(0,3).toUpperCase(),col:'#E0E6EA'}):null;
+const TAGOLD={SEL:'Social-Emotional Learning Skills',AL:'Active Living',MC:'Movement Competence'};
+function normTag(sub,tag){if(!tag)return undefined;const L=catList(sub);if(L.some(k=>k.label===tag))return tag;const old=TAGOLD[tag];if(old&&L.some(k=>k.label===old))return old;
+ if(tag==='SEL'||old==='Social-Emotional Learning Skills'){const k=L.find(x=>x.abbr==='SEL');if(k)return k.label}return undefined}
+const SUGTAG={'Phys-Ed':{'Participation':'Active Living','Cooperation':'Social-Emotional Learning Skills','Skill development':'Movement Competence','Effort':'Social-Emotional Learning Skills'},Math:{'Problem solving':'SEL Skills and the Mathematical Processes','Communication':'SEL Skills and the Mathematical Processes','Reasoning':'SEL Skills and the Mathematical Processes'}};
 const LVL=['R','1-','1','1+','2-','2','2+','3-','3','3+','4-','4','4+'];
 const SUG={'Phys-Ed':['Participation','Cooperation','Skill development','Effort','Safety'],Music:['Participation','Rhythm and beat','Pitch','Listening','Cooperation'],'Visual Arts':['Creativity','Use of materials','Effort','Reflection'],Drama:['Participation','Role commitment','Cooperation','Voice and movement'],Dance:['Participation','Movement skills','Cooperation','Creativity'],French:['Listening','Speaking','Participation','Effort'],Math:['Problem solving','Communication','Reasoning'],Language:['Oral communication','Reading','Writing'],'Science and Technology':['Investigating','Teamwork','Communication'],Health:['Participation','Healthy choices','Social skills'],'Social Studies':['Inquiry','Collaboration','Communication']};
 let obsUnit=null,obsDate='',obsMode='mark',obsForm=null,obsOpen=new Set(),obsMonth='',obsAll=false,obsScroll={l:0,t:0},obsCenter=true,cellMap={},nameMap={},obsMove=false,swipeBlock=0;
 function obsOpts(U){return U.scale==='levels'?LVL.map((l,i)=>({v:l,t:l,col:LVC[Math.round(i*5/12)],tip:l==='R'?'R: below 50%':'Level '+l})).concat([{v:'a',t:'ABS',col:'#E6ECEF',tip:'Absent'}]):SYM.map((x,i)=>({v:x[0],t:x[1],col:SYMC[i],tip:x[2]}))}
 const obsLabel=(U,v)=>v==='a'?'ABS':(U.scale==='levels'?v:((SYM.find(x=>x[0]===v)||[])[1]||''));
 function obsChip(U,v,small){if(!v)return '';const o=obsOpts(U).find(x=>x.v===v)||{col:'#EEE',tip:''};return h('span',{class:'bub on'+(small?' sm':''),title:o.tip,style:'background:'+o.col+';border-color:#14212B;cursor:default'+(o.col==='#0E7C86'?';color:#fff':'')},obsLabel(U,v))}
-const obsKeyEl=U=>h('div',{class:'tkey'},TAGS.filter(t=>U.criteria.some(c=>c.tag===t[0])).map(t=>h('span',{style:'background:'+t[2]},t[0]+' = '+t[1])),U.scale==='levels'?[h('span',{},'Levels run left to right, lowest to highest: R (below 50%), 1- up to 4+'),h('span',{},'ABS = absent')]:SYM.map((x,i)=>h('span',{style:'background:'+SYMC[i]},x[1]+' = '+x[2])));
+const obsKeyEl=U=>h('div',{class:'tkey'},catList(U.subject).filter(k=>U.criteria.some(c=>c.tag===k.label)).map(k=>h('span',{style:'background:'+k.col},k.abbr+' = '+k.label)),U.scale==='levels'?[h('span',{},'Levels run left to right, lowest to highest: R (below 50%), 1- up to 4+'),h('span',{},'ABS = absent')]:SYM.map((x,i)=>h('span',{style:'background:'+SYMC[i]},x[1]+' = '+x[2])));
 function putObs(U,sid,cid,date,v,note){const k=U.id+'|'+sid+'|'+cid+'|'+date,cur=S.obsm[k]||{},nv=v===undefined?(cur.v||''):v,nn=note===undefined?(cur.note||''):note;
  if(!nv&&!nn)delete S.obsm[k];else S.obsm[k]={unit:U.id,sid,cid,date,v:nv,note:nn||undefined,term:U.term}}
 const obsDatesOf=U=>{const m={};Object.values(S.obsm).forEach(e=>{if(e.unit===U.id&&(e.v!==''||e.note))m[e.date]=(m[e.date]||0)+1});return m};
@@ -457,7 +469,8 @@ const fdw=d=>dt(d).toLocaleDateString(undefined,{weekday:'short',day:'numeric'})
 function obsCols(U,month){const set=new Set(Object.keys(obsDatesOf(U)).filter(d=>d.slice(0,7)===month));if(obsDate&&obsDate.slice(0,7)===month)set.add(obsDate);
  if(obsAll){const p=month.split('-').map(Number),n=new Date(p[0],p[1],0).getDate();for(let i=1;i<=n;i++){const d=month+'-'+String(i).padStart(2,'0'),w=dt(d).getDay();if(w>0&&w<6)set.add(d)}}
  return[...set].sort()}
-function migrateObs(){let ch=false;S.units.forEach(U=>{if(!U.saved){U.saved={};Object.keys(obsDatesOf(U)).forEach(d=>{U.saved[d]=Date.now()});ch=true}});return ch}
+function migrateObs(){let ch=false;const fix=(list,sub)=>(list||[]).forEach(c=>{if(c.tag){const n=normTag(sub,c.tag);if(n!==c.tag){c.tag=n;ch=true}}});
+ S.units.forEach(U=>{if(!U.saved){U.saved={};Object.keys(obsDatesOf(U)).forEach(d=>{U.saved[d]=Date.now()});ch=true}fix(U.criteria,U.subject)});S.rubrics.forEach(r=>fix(r.criteria,r.subject));return ch}
 function closePop(){const p=$('#obsPop');if(p)p.style.display='none';document.querySelectorAll('.sc.sel').forEach(e=>e.classList.remove('sel'))}
 const stopEv=f=>ev=>{if(ev&&ev.stopPropagation)ev.stopPropagation();f()};
 function placePop(p,anchor){p.style.display='block';const r=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect():{left:0,top:0,bottom:0},w=p.offsetWidth||300,hh=p.offsetHeight||120;
@@ -473,7 +486,7 @@ function openPop(U,sid,cid,date){const td=cellMap[sid+'|'+cid+'|'+date],p=$('#ob
  const cur=()=>(S.obsm[U.id+'|'+sid+'|'+cid+'|'+date]||{}).v||'',c=U.criteria.find(x=>x.id===cid)||{label:''};
  const pick=v=>{putObs(U,sid,cid,date,v);save();td.replaceChildren(...(v?[obsChip(U,v,true)]:[]));closePop();if(S.obsAdv)advance(U,sid,cid,date)};
  const rowAll=v=>{U.criteria.forEach(x=>putObs(U,sid,x.id,date,v));save();closePop();render()};
- p.replaceChildren(h('div',{class:'note',style:'margin:0 0 6px'},nm(stu(sid))+' · '+c.label+(tagOf(c)?' ('+tagOf(c)[0]+')':'')+' · '+fd(date)),
+ p.replaceChildren(h('div',{class:'note',style:'margin:0 0 6px'},nm(stu(sid))+' · '+c.label+(tagOf(c,U.subject)?' ('+tagOf(c,U.subject).abbr+')':'')+' · '+fd(date)),
   h('div',{class:'bubs'},obsOpts(U).map(o=>{const on=cur()===o.v;return h('button',{class:'bub'+(U.scale==='levels'?'':' big')+(on?' on':''),title:o.tip,'aria-label':o.tip,style:on?'background:'+o.col+';border-color:#14212B'+(o.col==='#0E7C86'?';color:#fff':''):'border-color:'+o.col,onclick:stopEv(()=>pick(on?'':o.v))},o.t)})),
   h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('button',{class:'btn sm',onclick:stopEv(()=>pick(''))},'Clear'),
    U.scale!=='levels'?h('button',{class:'btn sm',onclick:stopEv(()=>rowAll('c'))},'✓ all day'):null,
@@ -503,7 +516,7 @@ function moveDay(U,from,to){if(!to||to===from)return toast('Choose a different d
 function saveDay(U,date){if(!obsDatesOf(U)[date])return toast('Nothing to save yet for '+fd(date)+'.');U.saved=U.saved||{};U.saved[date]=Date.now();obsOpen.delete(U.id+'|'+date);save();toast('Saved '+fd(date)+'. You can now switch to another day.');render()}
 function obsSheet(U,cols){cellMap={};nameMap={};const stus=S.roster.slice().sort(idSort),nc=U.criteria.length,dm=obsDatesOf(U),swipe=!!S.obsSwipe&&U.scale!=='levels'&&!isLocked(U,obsDate);
  const head1=h('tr',{},h('th',{class:'nm corner',rowspan:2},'Student'),cols.map(d=>h('th',{class:'h1'+(d===obsDate?' act':''),colspan:nc,title:'Make '+fd(d)+' the active day',onclick:()=>{obsDate=d;obsMonth=d.slice(0,7);obsCenter=false;render()}},fdw(d)+(U.saved&&U.saved[d]?' 🔒':(dm[d]?' •':''))))),
- head2=h('tr',{},cols.flatMap(d=>U.criteria.map(c=>{const t=tagOf(c);return h('th',{class:'h2'+(d===obsDate?' act':'')},h('div',{class:'hc'},t?h('span',{class:'tgb',style:'background:'+t[2],title:t[1]},t[0]):h('span',{}),h('div',{class:'vt',title:c.label+(t?' ('+t[1]+')':'')},c.label)))})));
+ head2=h('tr',{},cols.flatMap(d=>U.criteria.map(c=>{const t=tagOf(c,U.subject);return h('th',{class:'h2'+(d===obsDate?' act':'')},h('div',{class:'hc'},t?h('span',{class:'tgb',style:'background:'+t.col,title:t.label},t.abbr):h('span',{}),h('div',{class:'vt',title:c.label+(t?' ('+t.label+')':'')},c.label)))})));
  const rows=stus.map(s=>{const note=(S.obsm[U.id+'|'+s.id+'|note|'+obsDate]||{}).note,
   nmTd=h('td',{class:'nm'},h('span',{class:'idn'},String(s.id).slice(-3)),nm(s),note?h('button',{class:'icon',style:'padding:0 2px;display:inline',title:'Note: '+note,'aria-label':'Note for '+nm(s)+': '+note,onclick:()=>noteClick(U,s.id,obsDate)},'📝'):null);
   nameMap[s.id]=nmTd;
@@ -522,27 +535,30 @@ function obsSheet(U,cols){cellMap={};nameMap={};const stus=S.roster.slice().sort
   const end=()=>{if(sw&&sw.moved){save();swipeBlock=Date.now()}sw=null};body.addEventListener('pointerup',end);body.addEventListener('pointercancel',end)}
  const wrap=h('div',{class:'sheetwrap',id:'sheetwrap'},h('table',{class:'sheet'+(swipe?' swipe':'')},h('thead',{},head1,head2),body));
  if(wrap.addEventListener)wrap.addEventListener('scroll',()=>{obsScroll={l:wrap.scrollLeft,t:wrap.scrollTop}});return wrap}
-function critEditor(init,max){const rows=[],box=h('div',{});
+function critEditor(init,max,subject){let subj=subject||'Other';const rows=[],box=h('div',{});
+ const mkTag=tag=>osel('Category',[['','No category']].concat(catList(subj).map(k=>[k.label,k.label])),normTag(subj,tag)||'',()=>{});
  const add=(label,id,tag)=>{const r={id:id||uid()};r.input=h('input',{placeholder:'Criterion, for example “Participation”','aria-label':'Criterion',value:label||'',onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();more()}}});
-  r.tag=osel('Category',[['','No category']].concat(TAGS.map(t=>[t[0],t[1]])),tag||'',()=>{});
-  r.el=h('div',{class:'row',style:'margin-bottom:6px;align-items:center;flex-wrap:wrap'},r.input,r.tag,h('button',{class:'btn sm','aria-label':'Remove this criterion',onclick:()=>{rows.splice(rows.indexOf(r),1);r.el.remove()}},'×'));rows.push(r);box.append(r.el);return r};
- const more=(label,tag)=>{if(label){const e=rows.find(r=>!r.input.value.trim());if(e){e.input.value=label;if(tag)e.tag.value=tag;return}}if(rows.length>=max)return toast('Up to '+max+' criteria.');const r=add(label||'',null,tag);if(!label&&r.input.focus)r.input.focus()};
+  r.tag=mkTag(tag);r.btn=h('button',{class:'btn sm','aria-label':'Remove this criterion',onclick:()=>{rows.splice(rows.indexOf(r),1);r.el.remove()}},'×');
+  r.el=h('div',{class:'row',style:'margin-bottom:6px;align-items:center;flex-wrap:wrap'},r.input,r.tag,r.btn);rows.push(r);box.append(r.el);return r};
+ const more=(label,tag)=>{if(label){const e=rows.find(r=>!r.input.value.trim());if(e){e.input.value=label;const n=normTag(subj,tag);if(n)e.tag.value=n;return}}if(rows.length>=max)return toast('Up to '+max+' criteria.');const r=add(label||'',null,tag);if(!label&&r.input.focus)r.input.focus()};
  (init&&init.length?init:[{},{},{}]).forEach(c=>add(c.label||'',c.id,c.tag));
- return{el:box,more,get:()=>rows.map(r=>({id:r.id,label:r.input.value.trim(),tag:r.tag.value||undefined})).filter(c=>c.label),set:arr=>{rows.splice(0).forEach(r=>r.el.remove());arr.forEach(c=>add(c.label,c.id,c.tag))}}}
+ return{el:box,more,get:()=>rows.map(r=>({id:r.id,label:r.input.value.trim(),tag:normTag(subj,r.tag.value)})).filter(c=>c.label),
+  set:arr=>{rows.splice(0).forEach(r=>r.el.remove());arr.forEach(c=>add(c.label,c.id,c.tag))},
+  subject:sub=>{subj=sub;rows.forEach(r=>{const keep=normTag(sub,r.tag.value);r.tag=mkTag(keep);r.el.replaceChildren(r.input,r.tag,r.btn)})}}}
 function rubricForm(f){const isU=f.mode==='unit',rec=f.id?(isU?S.units:S.rubrics).find(x=>x.id===f.id):null,tpl0=!rec&&f.tpl?S.rubrics.find(x=>x.id===f.tpl):null,src=rec||tpl0;
  let sub=src?src.subject:(S.subject||'Phys-Ed'),strand=src?(src.strand||''):'',scale=src?src.scale:'symbols',term=rec&&rec.term?rec.term:S.term;
  const marked=!!rec&&isU&&Object.values(S.obsm).some(e=>e.unit===rec.id),strandBox=h('span',{}),chips=h('div',{class:'chips',style:'margin:6px 0'});
  const nameI=h('input',{placeholder:isU?'Unit name, for example “Basketball”':'Rubric name, for example “Phys-Ed skills”','aria-label':'Name',value:rec?rec.name:''});
- const ce=critEditor(src?src.criteria.map(c=>({label:c.label,id:rec?c.id:undefined,tag:c.tag})):[],12);
+ const ce=critEditor(src?src.criteria.map(c=>({label:c.label,id:rec?c.id:undefined,tag:c.tag})):[],12,sub);
  const mkStrand=()=>strandBox.replaceChildren(osel('Strand',[['','Any strand']].concat((CURR[sub]||[]).map(x=>[x,x])),strand,v=>{strand=v}));
- const mkChips=()=>chips.replaceChildren(...(SUG[sub]||[]).map(x=>h('button',{class:'chipx',onclick:()=>{if(!ce.get().some(c=>c.label.toLowerCase()===x.toLowerCase()))ce.more(x,sub==='Phys-Ed'?SUGTAG[x]:undefined)}},'+ '+x)));
- const subjSel=osel('Subject',SUBJ.map(x=>[x,x]),sub,v=>{sub=v;strand='';mkStrand();mkChips()}),
+ const mkChips=()=>chips.replaceChildren(...(SUG[sub]||[]).map(x=>h('button',{class:'chipx',onclick:()=>{if(!ce.get().some(c=>c.label.toLowerCase()===x.toLowerCase()))ce.more(x,(SUGTAG[sub]||{})[x])}},'+ '+x)));
+ const subjSel=osel('Subject',SUBJ.map(x=>[x,x]),sub,v=>{sub=v;strand='';mkStrand();mkChips();ce.subject(sub)}),
  scaleSel=osel('Scale',[['symbols','Symbols: ✓ ○ ABS ✗'],['levels','Levels: R, 1- up to 4+']],scale,v=>{scale=v}),
  termSel=isU?osel('Period',TERMS.map(x=>[x,x]),term,v=>{term=v}):null,
  bankChk=Object.assign(h('input',{type:'checkbox'}),{checked:!tpl0}),
- tplSel=isU&&!rec?osel('Start from a saved rubric',[['','Start from scratch']].concat(S.rubrics.map(r=>[r.id,r.name+' · '+r.subject])),tpl0?tpl0.id:'',v=>{const t=S.rubrics.find(x=>x.id===v);if(!t)return;sub=t.subject;strand=t.strand||'';scale=t.scale;subjSel.value=sub;scaleSel.value=scale;mkStrand();mkChips();ce.set(t.criteria.map(c=>({label:c.label,tag:c.tag})));bankChk.checked=false}):null;
+ tplSel=isU&&!rec?osel('Start from a saved rubric',[['','Start from scratch']].concat(S.rubrics.map(r=>[r.id,r.name+' · '+r.subject])),tpl0?tpl0.id:'',v=>{const t=S.rubrics.find(x=>x.id===v);if(!t)return;sub=t.subject;strand=t.strand||'';scale=t.scale;subjSel.value=sub;scaleSel.value=scale;mkStrand();mkChips();ce.subject(sub);ce.set(t.criteria.map(c=>({label:c.label,tag:c.tag})));bankChk.checked=false}):null;
  if(marked)scaleSel.disabled=true;mkStrand();mkChips();
- const done=()=>{const name=nameI.value.trim();if(!name)return toast('Give it a name.');const crit=ce.get();if(!crit.length)return toast('Add at least one criterion.');
+ const done=()=>{const name=nameI.value.trim();if(!name)return toast('Give it a name.');const crit=ce.get();if(!crit.length)return toast('Add at least one criterion.');crit.forEach(c=>{c.tag=normTag(sub,c.tag)});
   const base={name,subject:sub,strand:strand||undefined,scale,criteria:crit};
   if(!isU){if(rec)Object.assign(rec,base);else S.rubrics.push(Object.assign({id:uid(),created:day()},base));obsForm=null;obsMode='bank';save();render();return}
   if(rec){const ids=new Set(crit.map(c=>c.id)),gone=Object.values(S.obsm).some(e=>e.unit===rec.id&&e.cid!=='note'&&!ids.has(e.cid));
@@ -564,7 +580,7 @@ function exportBank(){if(!S.rubrics.length)return toast('Your rubric bank is emp
  const data={app:'anecdotal-assistant',type:'rubric-bank',version:1,rubrics:S.rubrics.map(r=>({name:r.name,subject:r.subject,strand:r.strand||'',scale:r.scale,criteria:r.criteria.map(c=>c.tag?{label:c.label,tag:c.tag}:c.label)}))};
  h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),download:'rubric-bank.json'}).click()}
 function importBank(file){if(!file)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),list=Array.isArray(d)?d:d.rubrics;if(!Array.isArray(list))throw 0;let n=0;
-  list.forEach(r=>{if(!r||!r.name||!Array.isArray(r.criteria))return;const crit=r.criteria.map(c=>String((c&&c.label)||c).trim()).filter(Boolean).slice(0,12).map(label=>({id:uid(),label}));r.criteria.slice(0,12).forEach((c,i)=>{if(c&&c.tag&&crit[i]&&TAGS.some(t=>t[0]===c.tag))crit[i].tag=c.tag});if(!crit.length)return;
+  list.forEach(r=>{if(!r||!r.name||!Array.isArray(r.criteria))return;const crit=r.criteria.map(c=>String((c&&c.label)||c).trim()).filter(Boolean).slice(0,12).map(label=>({id:uid(),label}));r.criteria.slice(0,12).forEach((c,i)=>{const sb=SUBJ.includes(r.subject)?r.subject:'Other',tg=c&&c.tag?normTag(sb,c.tag):undefined;if(tg&&crit[i])crit[i].tag=tg});if(!crit.length)return;
    S.rubrics.push({id:uid(),created:day(),name:String(r.name),subject:SUBJ.includes(r.subject)?r.subject:'Other',strand:r.strand||undefined,scale:r.scale==='levels'?'levels':'symbols',criteria:crit});n++});
   save();render();toast(n?'Imported '+n+' rubric'+(n>1?'s':'')+'.':'No rubrics found in that file.')}catch(e){toast('That file is not a rubric bank.')}};rd.readAsText(file)}
 function bankView(){return h('div',{class:'card'},h('h2',{},'Rubric bank'),h('p',{class:'note'},'Your saved rubrics. They stay when you start a new school year, so you can use them with each new class.'),
@@ -622,8 +638,8 @@ function obsPanel(sid,term){const list=S.units.filter(U=>(!term||U.term===term)&
   cell=(c,d)=>h('td',{class:'tc'},obsChip(U,(S.obsm[U.id+'|'+sid+'|'+c.id+'|'+d]||{}).v));
   return h('div',{class:'card'},h('div',{class:'row',style:'justify-content:space-between;align-items:center;flex-wrap:wrap'},h('h3',{style:'margin:0'},U.name,h('span',{class:'tag'},' · '+[U.subject,U.strand,U.term].filter(Boolean).join(' · '))),
    h('button',{class:'btn sm noprint',onclick:()=>{obsUnit=U.id;obsDate=dates[0];obsMonth=obsDate.slice(0,7);obsCenter=true;obsMode='mark';obsForm=null;view='obs';render()}},'Open to edit')),
-   obsKeyEl(U),h('div',{class:'gridwrap'},h('table',{class:'tg'},h('tr',{},h('th',{},'Date'),U.criteria.map(c=>h('th',{},c.label,tagOf(c)?h('div',{class:'note'},tagOf(c)[0]):null)),h('th',{},'Note')),dates.map(d=>h('tr',{},h('td',{class:'cr'},fd(d)),U.criteria.map(c=>cell(c,d)),h('td',{class:'cr'},(S.obsm[U.id+'|'+sid+'|note|'+d]||{}).note||''))))),
-   h('details',{style:'margin-top:6px',open:''},h('summary',{},'Summary'),U.criteria.map(c=>h('p',{style:'margin:4px 0'},h('strong',{},(tagOf(c)?'['+tagOf(c)[0]+'] ':'')+c.label+': '),obsSummary(U,sid,c.id)))))}))}
+   obsKeyEl(U),h('div',{class:'gridwrap'},h('table',{class:'tg'},h('tr',{},h('th',{},'Date'),U.criteria.map(c=>h('th',{},c.label,tagOf(c,U.subject)?h('div',{class:'note'},tagOf(c,U.subject).abbr):null)),h('th',{},'Note')),dates.map(d=>h('tr',{},h('td',{class:'cr'},fd(d)),U.criteria.map(c=>cell(c,d)),h('td',{class:'cr'},(S.obsm[U.id+'|'+sid+'|note|'+d]||{}).note||''))))),
+   h('details',{style:'margin-top:6px',open:''},h('summary',{},'Summary'),U.criteria.map(c=>h('p',{style:'margin:4px 0'},h('strong',{},(tagOf(c,U.subject)?'['+tagOf(c,U.subject).abbr+'] ':'')+c.label+': '),obsSummary(U,sid,c.id)))))}))}
 /* ---------- trackers ---------- */
 /* A tracker has criteria (rows) and is recorded daily (Mon to Fri columns), weekly (a column per week) or monthly (a column per month). */
 const PRESETS={'Rubric (4 levels)':['Not yet','Developing','Proficient','Extending'],'How often':['Never','Sometimes','Often','Always'],'How much help':['Needs support','Some support','Independent'],'Met or not met':['Not met','Met']};
