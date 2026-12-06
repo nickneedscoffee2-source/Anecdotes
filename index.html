@@ -85,7 +85,7 @@ header select{background:#22333F;border:1px solid #3A4E5C;color:#fff;border-radi
 .sheet th.h2{top:30px;height:112px;min-width:48px;vertical-align:bottom}
 .sheet th.corner{top:0;left:0;z-index:6;min-width:156px;text-align:left;padding:0 8px;cursor:default}
 .sheet td.nm{position:sticky;left:0;z-index:2;text-align:left;white-space:nowrap;padding:0 8px;min-width:156px}
-.sheet td.sc{min-width:48px;height:34px;cursor:pointer}.sheet td.sv{background:#F3F6F8}
+.sheet td.sc{min-width:48px;height:34px;cursor:pointer;scroll-margin-left:175px;scroll-margin-top:150px}.sheet td.sv{background:#F3F6F8}
 .sheet th.act,.sheet td.act{background:#FFF7C2!important}.sheet td.sc.sel{outline:3px solid var(--acc);outline-offset:-3px}
 .vt{writing-mode:vertical-rl;transform:rotate(180deg);max-height:104px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:4px auto;font-weight:600;font-size:12px}
 .idn{color:var(--mute);font-size:11px;margin-right:4px}.hc{display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:106px;padding:3px 0}.tgb{font-size:10px;font-weight:700;border-radius:6px;padding:1px 4px;color:#14212B}
@@ -484,8 +484,9 @@ function noteEditor(U,sid,date,anchor){const p=$('#obsPop');if(!p)return;const c
  placePop(p,anchor);if(ta.focus)ta.focus()}
 function openPop(U,sid,cid,date){const td=cellMap[sid+'|'+cid+'|'+date],p=$('#obsPop');if(!td||!p)return;closePop();td.classList.add('sel');
  const cur=()=>(S.obsm[U.id+'|'+sid+'|'+cid+'|'+date]||{}).v||'',c=U.criteria.find(x=>x.id===cid)||{label:''};
- const pick=v=>{putObs(U,sid,cid,date,v);save();td.replaceChildren(...(v?[obsChip(U,v,true)]:[]));closePop();if(S.obsAdv)advance(U,sid,cid,date)};
- const rowAll=v=>{U.criteria.forEach(x=>putObs(U,sid,x.id,date,v));save();closePop();render()};
+ const pick=v=>{putObs(U,sid,cid,date,v);save();td.replaceChildren(...(v?[obsChip(U,v,true)]:[]));
+  if(v&&autoAdv()){const n=nextEmpty(U,sid,U.criteria.findIndex(x=>x.id===cid),date);if(n){goTo(U,n.sid,n.cid,date);return}}closePop()};
+ const rowAll=v=>{U.criteria.forEach(x=>putObs(U,sid,x.id,date,v));save();closePop();render();if(autoAdv()){const n=nextEmpty(U,sid,U.criteria.length-1,date);if(n)goTo(U,n.sid,n.cid,date)}};
  p.replaceChildren(h('div',{class:'note',style:'margin:0 0 6px'},nm(stu(sid))+' · '+c.label+(tagOf(c,U.subject)?' ('+tagOf(c,U.subject).abbr+')':'')+' · '+fd(date)),
   h('div',{class:'bubs'},obsOpts(U).map(o=>{const on=cur()===o.v;return h('button',{class:'bub'+(U.scale==='levels'?'':' big')+(on?' on':''),title:o.tip,'aria-label':o.tip,style:on?'background:'+o.col+';border-color:#14212B'+(o.col==='#0E7C86'?';color:#fff':''):'border-color:'+o.col,onclick:stopEv(()=>pick(on?'':o.v))},o.t)})),
   h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('button',{class:'btn sm',onclick:stopEv(()=>pick(''))},'Clear'),
@@ -495,7 +496,12 @@ function openPop(U,sid,cid,date){const td=cellMap[sid+'|'+cid+'|'+date],p=$('#ob
    h('button',{class:'btn sm',onclick:stopEv(closePop)},'Close')));
  obsSelCell=td;placePop(p,td)}
 let obsSelCell=null;
-function advance(U,sid,cid,date){const list=S.roster.slice().sort(idSort),i=list.findIndex(x=>x.id===sid),n=list[i+1];if(!n)return;const td=cellMap[n.id+'|'+cid+'|'+date];if(td&&td.scrollIntoView)td.scrollIntoView({block:'nearest',inline:'nearest'});openPop(U,n.id,cid,date)}
+const autoAdv=()=>S.obsAdv!==false;
+/* the next empty box: to the right in the same student's row first, then the first empty box of the next students in the class list. Boxes that already have a mark are skipped. */
+function nextEmpty(U,sid,fromIdx,date){const list=S.roster.slice().sort(idSort),i=list.findIndex(x=>x.id===sid),empty=(st,c)=>!(S.obsm[U.id+'|'+st+'|'+c+'|'+date]||{}).v;
+ for(let k=fromIdx+1;k<U.criteria.length;k++)if(empty(sid,U.criteria[k].id))return{sid,cid:U.criteria[k].id};
+ for(let j=i+1;j<list.length;j++)for(const c of U.criteria)if(empty(list[j].id,c.id))return{sid:list[j].id,cid:c.id};return null}
+function goTo(U,sid,cid,date){const td=cellMap[sid+'|'+cid+'|'+date];if(td&&td.scrollIntoView)td.scrollIntoView({block:'nearest',inline:'nearest'});openPop(U,sid,cid,date)}
 function cellClick(U,sid,cid,date){if(Date.now()-swipeBlock<400)return;const was=isLocked(U,date);if(!unlockCheck(U,date))return;
  if(date!==obsDate||was){obsDate=date;obsMonth=date.slice(0,7);obsCenter=false;render()}
  openPop(U,sid,cid,date)}
@@ -611,7 +617,7 @@ function vObs(m){
    h('button',{class:'btn sm','aria-label':'Next month',onclick:()=>{obsMonth=addM(obsMonth+'-01',1).slice(0,7);obsScroll={l:0,t:0};obsCenter=false;render()}},'›'),
    h('input',{type:'date',value:obsDate,'aria-label':'Active day',onchange:e=>go(e.target.value||day())}),h('button',{class:'btn sm',onclick:()=>go(day())},'Today'),
    h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{obsAll=e.target.checked;render()}}),{checked:obsAll}),' Show every weekday'),
-   h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{S.obsAdv=e.target.checked;save()}}),{checked:!!S.obsAdv}),' Move down after marking'),
+   h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{S.obsAdv=e.target.checked;save()}}),{checked:S.obsAdv!==false}),' Move to the next empty box after marking'),
    !locked&&U.scale!=='levels'?h('button',{class:'btn sm',onclick:()=>{U.criteria.forEach(c=>S.roster.forEach(s=>{if(!(S.obsm[U.id+'|'+s.id+'|'+c.id+'|'+obsDate]||{}).v)putObs(U,s.id,c.id,obsDate,'c')}));save();render()}},'Blank → ✓ for '+fd(obsDate)):null,
    U.scale!=='levels'&&!locked?h('label',{class:'note'},Object.assign(h('input',{type:'checkbox',onchange:e=>{S.obsSwipe=e.target.checked;save();render()}}),{checked:!!S.obsSwipe}),' Swipe to ✓'):null,
    !locked?h('button',{class:'btn pri',onclick:()=>saveDay(U,obsDate)},'Save day'):null),
