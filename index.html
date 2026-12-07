@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data: 'self'; manifest-src 'self'">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data: 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Anecdotal assistant</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -104,6 +105,7 @@ header select{background:#22333F;border:1px solid #3A4E5C;color:#fff;border-radi
 <div id="printArea"></div>
 <div id="obsPop" role="dialog" aria-label="Choose a mark"></div>
 <script>
+if(window.top!==window.self){document.body.textContent='This page cannot be shown inside another page.';throw new Error('framed')}
 const KEY='anecdotal-v1',$=s=>document.querySelector(s);
 const fresh=()=>({roster:[],lines:[],marks:{},items:{},ai:{},tomb:{},trackers:[],tracks:{},rubrics:[],units:[],obsm:{},joinSec:8,tidy:true,spokenPunct:false,lang:'en-CA',fixes:'',grade:'',lmode:'dots',lessons:[],idYear:null,idLast:0,codes:{},n:0,sync:{url:'',key:''},aiOn:true,subject:'Language',strand:'',term:'',mode:'dots',hide:false});
 let syncT,syncing=false;
@@ -385,14 +387,14 @@ async function syncNow(){
    const r=await api('pull');
    if(r.error){setSync(r.error==='Wrong passcode'?'Wrong passcode. Check it in Settings.':'Sheet error: '+r.error);return}
    if(r.rev===undefined||!r.version||r.version<7){setSync('Syncing is paused to protect your notes: the Google Sheet script is out of date. Paste the newest Code.gs into Apps Script, then Deploy → Manage deployments → pencil → New version → Deploy.');return}
-   S.scriptVer=r.version;S.sheetInfo=r.sheet?r.sheet+' (…'+r.tail+')':'';
+   S.scriptVer=r.version;S.mirrors=r.mirrors||0;S.sheetInfo=r.sheet?r.sheet+' (…'+r.tail+')':'';
    const m=mergeState(wire(),r.state||{});applyMerged(m);lastRev=r.rev;
-   const sum=()=>' · '+S.roster.length+' students, '+S.lines.length+' comments, '+S.lessons.length+' lessons · sheet “'+(r.sheet||'?')+'” (…'+(r.tail||'?')+')';
+   const sum=()=>' · '+S.roster.length+' students, '+S.lines.length+' comments, '+S.lessons.length+' lessons · sheet “'+(r.sheet||'?')+'” (…'+(r.tail||'?')+')'+(S.mirrors?' · also copied to '+S.mirrors+' other spreadsheet'+(S.mirrors>1?'s':''):'');
    if(!m.needPush){setSync('Up to date '+clock()+sum());return}
    const w=await api('push',{state:wire(),baseRev:r.rev});
    if(w.conflict)continue;
    if(w.error){setSync('Sheet error: '+w.error);return}
-   lastRev=w.rev;setSync('Synced '+clock()+sum());return}
+   lastRev=w.rev;setSync(w.mirror&&w.mirror.errors&&w.mirror.errors.length?'Synced '+clock()+', but the copy to your other spreadsheet did not work: '+w.mirror.errors[0]+sum():'Synced '+clock()+sum());return}
   setSync('The other device was saving. Trying again shortly.');syncAgain=true}
  catch(e){setSync(netMsg(e))}
  finally{syncBusy=false;if(syncAgain){syncAgain=false;queueSync()}}}
@@ -424,7 +426,7 @@ function aiPanel(sid,d,sub){const a=S.ai[sid+'|'+d+'|'+sub];if(!a)return null;a.
   rows.map(r=>h('div',{class:'item'},h('span',{},h('span',{class:'tag'},r.lab+': '),rest(r.x)),h('button',{class:'btn sm',onclick:()=>{a.used.push(r.x);addItem(sid,r.t,rest(r.x),sub,termOf(sid,d,sub))}},'Add'))),
   rows.length>1?h('button',{class:'btn sm',style:'margin-top:8px',onclick:()=>{rows.forEach(r=>{a.used.push(r.x);(S.items[sid]=S.items[sid]||[]).push({id:uid(),type:r.t,text:rest(r.x),subject:sub,term:termOf(sid,d,sub)})});save();render()}},'Add all'):null)}
 async function connect(url,key){S.sync={url:url.trim(),key:key.trim()};syncing=true;save();syncing=false;
- if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(S.sync.url))return setSync('The URL should start with https://script.google.com and end in /exec.');
+ if(!SCRIPT_URL.test(S.sync.url))return setSync('That is not a Google Apps Script web app link. It should look like https://script.google.com/macros/s/…/exec');
  if(!S.sync.key)return setSync('Enter your passcode.');
  setSync('Connecting… the first try can take 10 to 20 seconds.');
  try{const r=await api('ping');
@@ -441,7 +443,7 @@ function syncCard(){const u=h('input',{placeholder:'Web app URL (ends in /exec)'
   h('div',{class:'row',style:'flex-wrap:wrap'},h('button',{class:'btn pri',onclick:()=>connect(u.value,k.value)},'Save and connect'),
    h('button',{class:'btn',onclick:syncNow},'Sync now'),h('button',{class:'btn',onclick:copySetupLink},'Copy setup link for my other device'),h('button',{class:'btn',onclick:()=>confirm('Replace everything on this device with what is in the sheet?')&&loadReplace()},'Replace this device with the sheet'),h('button',{class:'btn',onclick:()=>confirm('Replace everything in the sheet with what is on this device? Use this only if the sheet has the wrong data.')&&forcePush()},'Replace the sheet with this device')),
   h('p',{id:'syncmsg',class:'note',role:'status'},''),
-  h('p',{class:'note'},'Only the web app URL and the passcode go here. The Gemini key stays in the Apps Script, never in this page. Phones and computers stay in step automatically: each device merges its changes with the sheet a few seconds after you make them, and again about every 30 seconds and whenever you return to the app. Please don\'t edit the app\'s tabs by hand in the sheet. Both devices must use the same web app URL. App version: '+APP_VERSION+(S.scriptVer?' · Sheet script version: '+S.scriptVer:'')+(S.sheetInfo?' · Sheet: '+S.sheetInfo:'')))}
+  h('p',{class:'note'},'Only the web app URL and the passcode go here. The Gemini key stays in the Apps Script, never in this page. Phones and computers stay in step automatically: each device merges its changes with the sheet a few seconds after you make them, and again about every 30 seconds and whenever you return to the app. Please don\'t edit the tabs that start with ANEC_ by hand in the sheet. Both devices must use the same web app URL. App version: '+APP_VERSION+(S.scriptVer?' · Sheet script version: '+S.scriptVer:'')+(S.sheetInfo?' · Sheet: '+S.sheetInfo:'')))}
 /* ---------- observation rubrics ---------- */
 /* A rubric (saved in your bank) is used to start a unit; each unit has marks per student, per criterion, per date. */
 const SYM=[['c','✓','Good'],['o','○','Not quite there'],['a','ABS','Absent'],['x','✗','Refused or not participating']],SYMC=['#DDF3E6','#F8EBB9','#E6ECEF','#FBE3E3'];
@@ -1090,7 +1092,12 @@ function yearCard(){const yy=S.idYear||String(schoolYear()).slice(2),next='STU-'
   h('p',{},'Student numbers for this class look like STU-'+yy+'-001. The next new student gets '+next+'.'),
   h('button',{class:'btn',onclick:startNewYear},'Start new school year'),
   h('p',{class:'note'},'Downloads a copy of this year\'s notes, clears the app, and restarts numbering at 001. It does not touch your Google Sheet.'))}
-if(typeof location!=='undefined'&&location.hash&&location.hash.indexOf('#connect=')===0){try{const o=JSON.parse(decodeURIComponent(atob(location.hash.slice(9))));if(o.u&&o.k)S.sync={url:o.u,key:o.k}}catch(e){}try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+const SCRIPT_URL=/^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+\/|macros\/)s\/[A-Za-z0-9_-]+\/exec$/;
+if(typeof location!=='undefined'&&location.hash&&location.hash.indexOf('#connect=')===0){let o=null;
+ try{o=JSON.parse(decodeURIComponent(atob(location.hash.slice(9))))}catch(e){}
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ if(!(o&&typeof o.u==='string'&&SCRIPT_URL.test(o.u)&&typeof o.k==='string'&&o.k.length>=8))toast('That setup link is not valid, so it was ignored.');
+ else if(confirm('A setup link is asking this device to send your notes to the Google Sheet whose link ends in …'+o.u.slice(-12,-5)+'.\n\nONLY press OK if you made this link yourself, on your own device. A link from anyone else could send your students’ notes to them.'+(S.sync&&S.sync.url?'\n\nThis will REPLACE the connection already saved on this device.':'')))S.sync={url:o.u,key:o.k}}
 {const a=migrateIds(),b=normSubjects(),c=migrateCodes(),d=migrateTrackers()|migrateObs();delete S.ai.__codes;persist();if(a||b||c||d)queueSync()}
 render();
 if(S.sync&&S.sync.url)syncNow();
